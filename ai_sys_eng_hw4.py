@@ -30,7 +30,6 @@ from sklearn.metrics import (
 
 warnings.filterwarnings("ignore")
 
-# 1. Load UCI Adult dataset (adult.data + adult.test)
 with zipfile.ZipFile("adult.zip", "r") as z:
     z.extractall("adult_data")
 
@@ -52,7 +51,6 @@ df = pd.concat([df_train_part, df_test_part], ignore_index=True)
 for col in df.select_dtypes(include="object").columns:
     df[col] = df[col].str.strip()
 
-# 2. Stratified 80/20 split before any fitting (leakage-free)
 X_raw = df.drop(columns=["income"])
 y = (df["income"] == ">50K").astype(int).values
 
@@ -60,7 +58,6 @@ X_train_raw, X_test_raw, y_train, y_test = train_test_split(
     X_raw, y, test_size=0.20, random_state=42, stratify=y
 )
 
-# 3. Feature Engineering Transformer (adult_fe_v2.0)
 class AdultFeatureEngineer(BaseEstimator, TransformerMixin):
     def __init__(self, min_country_freq=0.01, keep_fnlwgt=False):
         self.min_country_freq = min_country_freq
@@ -118,7 +115,6 @@ def build_preprocessor(keep_fnlwgt=False):
         ("cat", OneHotEncoder(drop="first", handle_unknown="ignore", sparse_output=False), cat_cols),
     ])
 
-# Fit and transform feature matrices
 fe = AdultFeatureEngineer(min_country_freq=0.01, keep_fnlwgt=False)
 X_train_fe = fe.fit_transform(X_train_raw)
 X_test_fe = fe.transform(X_test_raw)
@@ -127,7 +123,6 @@ preprocessor = build_preprocessor(keep_fnlwgt=False)
 X_train = preprocessor.fit_transform(X_train_fe)
 X_test = preprocessor.transform(X_test_fe)
 
-# 4. Evaluation Helper
 def evaluate_model(name, model, X_tr, y_tr, X_te, y_te):
     t0 = time.perf_counter()
     model.fit(X_tr, y_tr)
@@ -148,7 +143,6 @@ def evaluate_model(name, model, X_tr, y_tr, X_te, y_te):
     print(f"Confusion Matrix -> TN={tn}, FP={fp}, FN={fn}, TP={tp}")
     return probs, preds
 
-# Model 1: L2-Regularized Logistic Regression (Baseline)
 lr_model = LogisticRegression(
     penalty="l2", C=1.0, solver="lbfgs", max_iter=300, random_state=42
 )
@@ -156,7 +150,6 @@ probs_lr, preds_lr = evaluate_model(
     "Model 1: Logistic Regression", lr_model, X_train, y_train, X_test, y_test
 )
 
-# Model 2: Histogram-Based Gradient Boosted Decision Trees
 hgb_model = HistGradientBoostingClassifier(
     max_iter=200,
     learning_rate=0.06,
@@ -170,7 +163,6 @@ probs_hgb, preds_hgb = evaluate_model(
     "Model 2: HistGradientBoosting", hgb_model, X_train, y_train, X_test, y_test
 )
 
-# Model 3: Out-of-Fold Stacking Generalization Ensemble
 base_estimators = [
     ("hgb", HistGradientBoostingClassifier(
         max_iter=200, learning_rate=0.06, max_leaf_nodes=31,
@@ -197,7 +189,6 @@ probs_stack, preds_stack = evaluate_model(
     "Model 3: Stacking Ensemble", stack_model, X_train, y_train, X_test, y_test
 )
 
-# 5. Threshold Calibration (t = 0.35) & 5-Fold Cross-Validation
 preds_t35 = (probs_stack >= 0.35).astype(int)
 print("\n--- Stacking Ensemble (Threshold = 0.35) ---")
 print(
@@ -223,7 +214,6 @@ for label, clf in [("LR", lr_model), ("HGB", hgb_model), ("Stacking", stack_mode
         f"AUC: {scores['test_roc_auc'].mean():.4f} +/- {scores['test_roc_auc'].std():.4f}"
     )
 
-# 6. Subgroup Fairness Audit (Sex and Race)
 audit = X_test_raw[["sex", "race"]].copy()
 audit["y_true"] = y_test
 audit["y_pred"] = preds_stack
