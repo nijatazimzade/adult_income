@@ -1,5 +1,4 @@
 import time
-import zipfile
 import warnings
 import numpy as np
 import pandas as pd
@@ -29,9 +28,6 @@ from sklearn.metrics import (
 )
 
 warnings.filterwarnings("ignore")
-
-with zipfile.ZipFile("adult.zip", "r") as z:
-    z.extractall("adult_data")
 
 columns = [
     "age", "workclass", "fnlwgt", "education", "education-num",
@@ -144,7 +140,7 @@ def evaluate_model(name, model, X_tr, y_tr, X_te, y_te):
     return probs, preds
 
 lr_model = LogisticRegression(
-    penalty="l2", C=1.0, solver="lbfgs", max_iter=300, random_state=42
+    C=1.0, solver="lbfgs", max_iter=300, random_state=42
 )
 probs_lr, preds_lr = evaluate_model(
     "Model 1: Logistic Regression", lr_model, X_train, y_train, X_test, y_test
